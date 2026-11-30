@@ -27,6 +27,7 @@
     edit_file: Some(( code: Char('I'), modifiers: "SHIFT")),
 
     status_reset_item: Some(( code: Char('U'), modifiers: "SHIFT")),
+    undo_commit: Some(( code: Char('u'), modifiers: "ALT")),
 
     diff_reset_lines: Some(( code: Char('u'), modifiers: "")),
     diff_stage_lines: Some(( code: Char('s'), modifiers: "")),

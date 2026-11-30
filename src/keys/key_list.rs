@@ -261,6 +261,10 @@ mod tests {
 		let patch = ron::de::from_reader(f)
 			.expect("vim style config format incorrect");
 		keys_list.apply(patch);
+		assert_ne!(
+			keys_list.status_reset_item,
+			keys_list.undo_commit
+		);
 	}
 
 	#[test]
