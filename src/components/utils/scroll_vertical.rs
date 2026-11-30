@@ -90,20 +90,22 @@ impl VerticalScroll {
 	) -> usize {
 		self.visual_height.set(visual_height);
 
+		let new_max = if visual_height == 0 {
+			0
+		} else {
+			selection_max.saturating_sub(visual_height)
+		};
+		self.max_top.set(new_max);
+
+		let current_top = self.top.get().min(new_max);
 		let new_top = calc_scroll_top(
-			self.get_top(),
+			current_top,
 			visual_height,
 			selection,
 			selection_max,
-		);
+		)
+		.min(new_max);
 		self.top.set(new_top);
-
-		if visual_height == 0 {
-			self.max_top.set(0);
-		} else {
-			let new_max = selection_max.saturating_sub(visual_height);
-			self.max_top.set(new_max);
-		}
 
 		new_top
 	}
@@ -163,6 +165,29 @@ mod tests {
 	#[test]
 	fn test_scroll_zero_height() {
 		assert_eq!(calc_scroll_top(4, 0, 4, 3), 0);
+	}
+
+	#[test]
+	fn test_scroll_clamps_top_when_content_reflows_shorter() {
+		let scroll = VerticalScroll::new();
+		scroll.max_top.set(20);
+		scroll.top.set(20);
+
+		assert_eq!(scroll.update_no_selection(20, 10), 10);
+		assert_eq!(scroll.get_top(), 10);
+
+		assert_eq!(scroll.update_no_selection(12, 10), 2);
+		assert_eq!(scroll.get_top(), 2);
+	}
+
+	#[test]
+	fn test_scroll_clamps_top_when_viewport_grows() {
+		let scroll = VerticalScroll::new();
+		scroll.max_top.set(10);
+		scroll.top.set(10);
+
+		assert_eq!(scroll.update_no_selection(20, 15), 5);
+		assert_eq!(scroll.get_top(), 5);
 	}
 
 	#[test]
