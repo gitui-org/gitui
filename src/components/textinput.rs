@@ -847,7 +847,7 @@ mod tests {
 		let mut comp = TextInputComponent::new(&env, "", "", false);
 		// should emojis be word boundaries or not?
 		// various editors (vs code, vim) do not agree with the
-		// behavhior of the original textinput here.
+		// behavior of the original textinput here.
 		//
 		// tui-textarea agrees with them.
 		// So these tests are changed to match that behavior
