@@ -296,7 +296,7 @@ impl StatusTreeComponent {
 		)
 	}
 
-	// Copy the real path of selected file to clickboard
+	// Copy the real path of selected file to clipboard
 	fn copy_file_path(&self) {
 		if let Some(item) = self.selection() {
 			if crate::clipboard::copy_string(&item.info.full_path)
