@@ -68,7 +68,26 @@ pub fn repo(repo_path: &RepoPath) -> Result<Repository> {
 	Ok(repo)
 }
 
+pub(crate) fn ensure_valid_current_dir(repo_path: &RepoPath) {
+	if std::env::current_dir().is_ok() {
+		return;
+	}
+
+	let fallback = repo_path
+		.workdir()
+		.filter(|p| p.is_absolute())
+		.map(Path::to_path_buf)
+		.or_else(|| {
+			let gitpath = repo_path.gitpath();
+			gitpath.is_absolute().then(|| gitpath.to_path_buf())
+		})
+		.unwrap_or_else(|| PathBuf::from("/"));
+	let _ = std::env::set_current_dir(fallback);
+}
+
 pub fn gix_repo(repo_path: &RepoPath) -> Result<gix::Repository> {
+	ensure_valid_current_dir(repo_path);
+
 	let mut repo: gix::Repository = gix::ThreadSafeRepository::discover_with_environment_overrides(
 		repo_path.gitpath(),
 	)

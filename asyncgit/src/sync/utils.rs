@@ -1,7 +1,8 @@
 //! sync git api (various methods)
 
 use super::{
-	repository::repo, CommitId, RepoPath, ShowUntrackedFilesConfig,
+	repository::{ensure_valid_current_dir, repo},
+	CommitId, RepoPath, ShowUntrackedFilesConfig,
 };
 use crate::{
 	error::{Error, Result},
@@ -33,6 +34,8 @@ pub fn repo_open_error(repo_path: &RepoPath) -> Option<String> {
 	) {
 		return Some(e.to_string());
 	}
+
+	ensure_valid_current_dir(repo_path);
 
 	gix::ThreadSafeRepository::discover_with_environment_overrides(
 		repo_path.gitpath(),
