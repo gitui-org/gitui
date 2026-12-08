@@ -90,6 +90,16 @@ build-linux-arm-release:
 	cargo build --release --target=armv7-unknown-linux-gnueabihf --locked
 	cargo build --release --target=arm-unknown-linux-gnueabihf --locked
 
+build-linux-riscv64-release:
+	cargo build --release --target=riscv64gc-unknown-linux-gnu --locked
+
+release-linux-riscv64: build-linux-riscv64-release
+	mkdir -p release
+
+	riscv64-linux-gnu-strip target/riscv64gc-unknown-linux-gnu/release/gitui
+
+	tar -C ./target/riscv64gc-unknown-linux-gnu/release/ -czvf ./release/gitui-linux-riscv64.tar.gz ./gitui
+
 test:
 	cargo nextest run --workspace
 
