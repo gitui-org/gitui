@@ -176,14 +176,15 @@ impl AsyncLog {
 		rayon_core::spawn(move || {
 			scope_time!("async::revlog");
 
-			Self::fetch_helper(
+			if let Err(e) = Self::fetch_helper(
 				&repo_path,
 				&arc_current,
 				&arc_background,
 				&sender,
 				filter,
-			)
-			.expect("failed to fetch");
+			) {
+				log::error!("failed to fetch: {e}");
+			}
 
 			arc_pending.store(false, Ordering::Relaxed);
 
