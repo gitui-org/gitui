@@ -179,11 +179,20 @@ impl App {
 		let mut select_file: Option<PathBuf> = None;
 		let tab = if let Some(file) = cliargs.select_file {
 			// convert to relative git path
-			if let Ok(abs) = file.canonicalize() {
-				if let Ok(path) = abs.strip_prefix(
-					env.repo.borrow().gitpath().canonicalize()?,
-				) {
-					select_file = Some(Path::new(".").join(path));
+			if let Ok(workdir) = repo_work_dir(&env.repo.borrow()) {
+				let workdir = PathBuf::from(workdir);
+				let candidate = if file.is_absolute() || file.exists()
+				{
+					file
+				} else {
+					workdir.join(&file)
+				};
+				if let Ok(abs) = candidate.canonicalize() {
+					if let Ok(path) = abs.strip_prefix(
+						workdir.canonicalize().unwrap_or(workdir),
+					) {
+						select_file = Some(Path::new(".").join(path));
+					}
 				}
 			}
 			2
