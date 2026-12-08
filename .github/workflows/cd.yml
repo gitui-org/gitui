@@ -64,6 +64,10 @@ jobs:
           rustup target add aarch64-unknown-linux-gnu
           rustup target add armv7-unknown-linux-gnueabihf
           rustup target add arm-unknown-linux-gnueabihf
+          rustup target add riscv64gc-unknown-linux-gnu
+
+          sudo apt-get update
+          sudo apt-get install -y gcc-riscv64-linux-gnu
 
           curl -o $GITHUB_WORKSPACE/aarch64.tar.xz https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu-a/8.2-2018.08/gcc-arm-8.2-2018.08-x86_64-aarch64-linux-gnu.tar.xz
           curl -o $GITHUB_WORKSPACE/arm.tar.xz https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu-a/8.2-2018.08/gcc-arm-8.2-2018.08-x86_64-arm-linux-gnueabihf.tar.xz
@@ -100,7 +104,10 @@ jobs:
         if: matrix.os == 'ubuntu-22.04'
         env:
           GITUI_RELEASE: 1
-        run: make release-linux-arm
+          CC_riscv64gc_unknown_linux_gnu: riscv64-linux-gnu-gcc
+        run: |
+          make release-linux-arm
+          make release-linux-riscv64
 
       - name: Set SHA
         if: matrix.os == 'macos-latest'
