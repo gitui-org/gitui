@@ -213,55 +213,55 @@ impl LogSearchPopupPopup {
 			Line::from(vec![Span::styled(
 				format!("[{x_opt_fuzzy}] fuzzy search"),
 				self.theme.text(
+					true,
 					matches!(self.selection, Selection::FuzzyOption),
-					false,
 				),
 			)]),
 			Line::from(vec![Span::styled(
 				format!("[{x_opt_casesensitive}] case sensitive"),
 				self.theme.text(
+					true,
 					matches!(self.selection, Selection::CaseOption),
-					false,
 				),
 			)]),
 			Line::from(vec![Span::styled(
 				format!("[{x_summary}] summary"),
 				self.theme.text(
+					true,
 					matches!(
 						self.selection,
 						Selection::SummarySearch
 					),
-					false,
 				),
 			)]),
 			Line::from(vec![Span::styled(
 				format!("[{x_body}] message body"),
 				self.theme.text(
+					true,
 					matches!(
 						self.selection,
 						Selection::MessageBodySearch
 					),
-					false,
 				),
 			)]),
 			Line::from(vec![Span::styled(
 				format!("[{x_files}] committed files"),
 				self.theme.text(
+					true,
 					matches!(
 						self.selection,
 						Selection::FilenameSearch
 					),
-					false,
 				),
 			)]),
 			Line::from(vec![Span::styled(
 				format!("[{x_authors}] authors"),
 				self.theme.text(
+					true,
 					matches!(
 						self.selection,
 						Selection::AuthorsSearch
 					),
-					false,
 				),
 			)]),
 		]
