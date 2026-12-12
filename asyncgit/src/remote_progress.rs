@@ -84,9 +84,9 @@ impl RemoteProgress {
 						Some(update.clone()),
 					)
 					.expect("set progress failed");
-					sender
-						.send(notification_type)
-						.expect("Notification error");
+					if let Err(e) = sender.send(notification_type) {
+						log::error!("notification error: {e}");
+					}
 
 					thread::yield_now();
 

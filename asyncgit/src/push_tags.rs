@@ -108,9 +108,11 @@ impl AsyncPushTags {
 
 			Self::clear_request(&arc_state).expect("clear error");
 
-			sender
-				.send(AsyncGitNotification::PushTags)
-				.expect("error sending push");
+			if let Err(e) =
+				sender.send(AsyncGitNotification::PushTags)
+			{
+				log::error!("send push tags error: {e}");
+			}
 		});
 
 		Ok(())

@@ -104,9 +104,11 @@ impl AsyncPull {
 				Some(progress_sender.clone()),
 			);
 
-			progress_sender
-				.send(ProgressNotification::Done)
-				.expect("closing send failed");
+			if let Err(e) =
+				progress_sender.send(ProgressNotification::Done)
+			{
+				log::error!("closing send error: {e}");
+			}
 
 			handle.join().expect("joining thread failed");
 
@@ -114,9 +116,9 @@ impl AsyncPull {
 
 			Self::clear_request(&arc_state).expect("clear error");
 
-			sender
-				.send(AsyncGitNotification::Pull)
-				.expect("AsyncNotification error");
+			if let Err(e) = sender.send(AsyncGitNotification::Pull) {
+				log::error!("send pull error: {e}");
+			}
 		});
 
 		Ok(())

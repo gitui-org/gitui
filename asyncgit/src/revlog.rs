@@ -316,9 +316,9 @@ impl AsyncLog {
 	}
 
 	fn notify(sender: &Sender<AsyncGitNotification>) {
-		sender
-			.send(AsyncGitNotification::Log)
-			.expect("error sending");
+		if let Err(e) = sender.send(AsyncGitNotification::Log) {
+			log::error!("send log error: {e}");
+		}
 	}
 }
 
