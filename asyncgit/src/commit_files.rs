@@ -113,9 +113,11 @@ impl AsyncCommitFiles {
 
 			arc_pending.fetch_sub(1, Ordering::Relaxed);
 
-			sender
-				.send(AsyncGitNotification::CommitFiles)
-				.expect("error sending");
+			if let Err(e) =
+				sender.send(AsyncGitNotification::CommitFiles)
+			{
+				log::error!("send commit files error: {e}");
+			}
 		});
 
 		Ok(())
