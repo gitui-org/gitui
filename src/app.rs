@@ -1031,6 +1031,17 @@ impl App {
 					undo_last_commit(&self.repo.borrow())
 				);
 			}
+			Action::RestoreFile { path, commit } => {
+				try_or_popup!(
+					self,
+					"restore file failed:",
+					sync::restore_file_from_commit(
+						&self.repo.borrow(),
+						commit,
+						&path
+					)
+				);
+			}
 		}
 
 		flags.insert(NeedsUpdate::ALL);

@@ -7,7 +7,9 @@ use crate::{
 	},
 	keys::{key_match, SharedKeyConfig},
 	options::SharedOptions,
-	queue::{InternalEvent, NeedsUpdate, Queue, StackablePopupOpen},
+	queue::{
+		Action, InternalEvent, NeedsUpdate, Queue, StackablePopupOpen,
+	},
 	strings,
 	ui::{draw_scrollbar, style::SharedTheme, Orientation},
 };
@@ -236,6 +238,19 @@ impl FileRevlogPopup {
 		self.table_state.set(table_state);
 
 		commit_id
+	}
+
+	fn confirm_restore_file(&self) {
+		if let (Some(open_request), Some(commit)) =
+			(&self.open_request, self.selected_commit())
+		{
+			self.queue.push(InternalEvent::ConfirmAction(
+				Action::RestoreFile {
+					path: open_request.file_path.clone(),
+					commit,
+				},
+			));
+		}
 	}
 
 	fn can_focus_diff(&self) -> bool {
@@ -537,6 +552,11 @@ impl Component for FileRevlogPopup {
 							),
 						));
 					}
+				} else if key_match(
+					key,
+					self.key_config.keys.status_reset_item,
+				) {
+					self.confirm_restore_file();
 				} else if key_match(key, self.key_config.keys.move_up)
 				{
 					self.move_selection(ScrollType::Up)?;
@@ -607,6 +627,15 @@ impl Component for FileRevlogPopup {
 					strings::commands::blame_file(&self.key_config),
 					true,
 					self.selected_commit().is_some(),
+				)
+				.order(1),
+			);
+
+			out.push(
+				CommandInfo::new(
+					strings::commands::restore_file(&self.key_config),
+					self.selected_commit().is_some(),
+					true,
 				)
 				.order(1),
 			);

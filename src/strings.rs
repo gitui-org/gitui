@@ -146,6 +146,9 @@ pub fn stash_popup_msg(_key_config: &SharedKeyConfig) -> String {
 pub fn confirm_title_reset() -> String {
 	"Reset".to_string()
 }
+pub fn confirm_title_restore_file() -> String {
+	"Restore file".to_string()
+}
 pub fn confirm_title_undo_commit() -> String {
 	"Undo commit".to_string()
 }
@@ -205,6 +208,15 @@ pub fn confirm_msg_reset() -> String {
 pub fn confirm_msg_reset_lines(lines: usize) -> String {
 	format!(
 		"are you sure you want to discard {lines} selected lines?"
+	)
+}
+pub fn confirm_msg_restore_file(
+	path: &str,
+	commit: &CommitId,
+) -> String {
+	format!(
+		"restore '{path}' to its version in commit {}?\nthis overwrites the file in the working directory.",
+		commit.get_short_string()
 	)
 }
 pub fn confirm_msg_undo_commit() -> String {
@@ -1481,6 +1493,17 @@ pub mod commands {
 				key_config.get_hint(key_config.keys.blame),
 			),
 			"open blame view of selected file",
+			CMD_GROUP_GENERAL,
+		)
+	}
+	pub fn restore_file(key_config: &SharedKeyConfig) -> CommandText {
+		CommandText::new(
+			format!(
+				"Restore [{}]",
+				key_config
+					.get_hint(key_config.keys.status_reset_item),
+			),
+			"restore the file to its version in the selected commit",
 			CMD_GROUP_GENERAL,
 		)
 	}
