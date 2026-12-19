@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Added
+* restore a file to its version in the selected commit from the file history view [[@Jelly-RayTian](https://github.com/Jelly-RayTian)] ([#2729](https://github.com/gitui-org/gitui/issues/2729))
 * support x509 commit signing [[@kaden-l-nelson](https://github.com/kaden-l-nelson)] ([#2514](https://github.com/gitui-org/gitui/issues/2514))
 
 ### Changed

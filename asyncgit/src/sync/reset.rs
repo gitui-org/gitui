@@ -1,7 +1,11 @@
 use super::{utils::get_head_repo, CommitId, RepoPath};
-use crate::{error::Result, sync::repository::repo};
+use crate::{
+	error::{Error, Result},
+	sync::repository::repo,
+};
 use git2::{build::CheckoutBuilder, ObjectType, ResetType};
 use scopetime::scope_time;
+use std::path::Path;
 
 ///
 pub fn reset_stage(repo_path: &RepoPath, path: &str) -> Result<()> {
@@ -38,6 +42,39 @@ pub fn reset_workdir(repo_path: &RepoPath, path: &str) -> Result<()> {
 	Ok(())
 }
 
+/// Restores `path` in the working directory to its version in
+/// `commit`, like `git restore --source=<commit> <path>`.
+/// The index is not changed.
+pub fn restore_file_from_commit(
+	repo_path: &RepoPath,
+	commit: CommitId,
+	path: &str,
+) -> Result<()> {
+	scope_time!("restore_file_from_commit");
+
+	let repo = repo(repo_path)?;
+
+	let tree = repo.find_commit(commit.into())?.tree()?;
+
+	if tree.get_path(Path::new(path)).is_err() {
+		return Err(Error::Generic(format!(
+			"'{path}' does not exist in commit {}",
+			commit.get_short_string()
+		)));
+	}
+
+	let mut checkout_opts = CheckoutBuilder::new();
+	checkout_opts
+		.update_index(false)
+		.force()
+		.disable_pathspec_match(true)
+		.path(path);
+
+	repo.checkout_tree(tree.as_object(), Some(&mut checkout_opts))?;
+
+	Ok(())
+}
+
 ///
 pub fn reset_repo(
 	repo_path: &RepoPath,
@@ -57,13 +94,16 @@ pub fn reset_repo(
 
 #[cfg(test)]
 mod tests {
-	use super::{reset_stage, reset_workdir};
+	use super::{
+		reset_stage, reset_workdir, restore_file_from_commit,
+	};
 	use crate::error::Result;
 	use crate::sync::{
 		commit,
 		status::{get_status, StatusType},
 		tests::{
-			debug_cmd_print, get_statuses, repo_init, repo_init_empty,
+			debug_cmd_print, get_statuses, repo_init,
+			repo_init_empty, write_commit_file,
 		},
 		utils::{stage_add_all, stage_add_file},
 		RepoPath,
@@ -335,5 +375,82 @@ mod tests {
 		debug_cmd_print(repo_path, "git status");
 
 		assert_eq!(get_statuses(repo_path), (0, 0));
+	}
+
+	#[test]
+	fn test_restore_file_from_commit() {
+		let (_td, repo) = repo_init().unwrap();
+		let root = repo.path().parent().unwrap();
+		let repo_path: &RepoPath =
+			&root.as_os_str().to_str().unwrap().into();
+
+		fs::create_dir(root.join("foo")).unwrap();
+		let first =
+			write_commit_file(&repo, "foo/bar.txt", "first", "c1");
+		write_commit_file(&repo, "foo/bar.txt", "second", "c2");
+		write_commit_file(&repo, "other.txt", "other", "c3");
+		fs::write(root.join("foo/bar.txt"), "local edit").unwrap();
+		fs::write(root.join("other.txt"), "other edit").unwrap();
+
+		restore_file_from_commit(repo_path, first, "foo/bar.txt")
+			.unwrap();
+
+		debug_cmd_print(repo_path, "git status");
+
+		assert_eq!(
+			fs::read_to_string(root.join("foo/bar.txt")).unwrap(),
+			"first"
+		);
+		// other files are not touched
+		assert_eq!(
+			fs::read_to_string(root.join("other.txt")).unwrap(),
+			"other edit"
+		);
+		// the restored version is an unstaged change
+		assert_eq!(get_statuses(repo_path), (2, 0));
+	}
+
+	#[test]
+	fn test_restore_file_missing_in_commit() {
+		let (_td, repo) = repo_init().unwrap();
+		let root = repo.path().parent().unwrap();
+		let repo_path: &RepoPath =
+			&root.as_os_str().to_str().unwrap().into();
+
+		let first = write_commit_file(&repo, "a.txt", "a", "c1");
+		write_commit_file(&repo, "b.txt", "b", "c2");
+
+		assert!(restore_file_from_commit(repo_path, first, "b.txt")
+			.is_err());
+		assert_eq!(
+			fs::read_to_string(root.join("b.txt")).unwrap(),
+			"b"
+		);
+		assert_eq!(get_statuses(repo_path), (0, 0));
+	}
+
+	#[test]
+	fn test_restore_file_path_is_literal() {
+		let (_td, repo) = repo_init().unwrap();
+		let root = repo.path().parent().unwrap();
+		let repo_path: &RepoPath =
+			&root.as_os_str().to_str().unwrap().into();
+
+		let first = write_commit_file(&repo, "a*.txt", "star", "c1");
+		write_commit_file(&repo, "ab.txt", "ab", "c2");
+		fs::write(root.join("a*.txt"), "edit").unwrap();
+		fs::write(root.join("ab.txt"), "edit").unwrap();
+
+		restore_file_from_commit(repo_path, first, "a*.txt").unwrap();
+
+		assert_eq!(
+			fs::read_to_string(root.join("a*.txt")).unwrap(),
+			"star"
+		);
+		// not matched as a glob
+		assert_eq!(
+			fs::read_to_string(root.join("ab.txt")).unwrap(),
+			"edit"
+		);
 	}
 }

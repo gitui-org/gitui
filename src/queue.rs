@@ -58,6 +58,7 @@ pub enum Action {
 	AbortRebase,
 	AbortRevert,
 	UndoCommit,
+	RestoreFile { path: String, commit: CommitId },
 }
 
 #[derive(Debug)]

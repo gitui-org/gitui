@@ -214,6 +214,10 @@ impl ConfirmPopup {
                     strings::confirm_title_undo_commit(),
                     strings::confirm_msg_undo_commit(),
                 ),
+                Action::RestoreFile { path, commit } => (
+                    strings::confirm_title_restore_file(),
+                    strings::confirm_msg_restore_file(path, commit),
+                ),
             };
 		}
 
