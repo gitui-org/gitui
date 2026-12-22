@@ -1,7 +1,8 @@
 //! sync git api (various methods)
 
 use super::{
-	repository::repo, CommitId, RepoPath, ShowUntrackedFilesConfig,
+	repository::{gix_discover, repo},
+	CommitId, RepoPath, ShowUntrackedFilesConfig,
 };
 use crate::{
 	error::{Error, Result},
@@ -34,10 +35,8 @@ pub fn repo_open_error(repo_path: &RepoPath) -> Option<String> {
 		return Some(e.to_string());
 	}
 
-	gix::ThreadSafeRepository::discover_with_environment_overrides(
-		repo_path.gitpath(),
-	)
-	.map_or_else(|e| Some(e.to_string()), |_| None)
+	gix_discover(repo_path.gitpath())
+		.map_or_else(|e| Some(e.to_string()), |_| None)
 }
 
 ///
