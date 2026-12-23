@@ -317,7 +317,10 @@ fn raw_diff_to_file_diff(
 
 		let new_file_diff = if diff.deltas().len() == 1 {
 			if let Some(delta) = diff.deltas().next() {
-				if delta.status() == Delta::Untracked {
+				if matches!(
+					delta.status(),
+					Delta::Untracked | Delta::Conflicted
+				) {
 					let relative_path =
 						delta.new_file().path().ok_or_else(|| {
 							Error::Generic(
@@ -347,6 +350,10 @@ fn raw_diff_to_file_diff(
 								true
 							},
 						)?;
+
+						if delta.status() == Delta::Untracked {
+							res.borrow_mut().untracked = true;
+						}
 
 						true
 					} else {
@@ -380,10 +387,6 @@ fn raw_diff_to_file_diff(
 				)?,
 				&current_lines,
 			);
-		}
-
-		if new_file_diff {
-			res.borrow_mut().untracked = true;
 		}
 	}
 	let res = Rc::try_unwrap(res)
@@ -665,5 +668,64 @@ mod tests {
 		assert_eq!(diff.size_delta, 1);
 
 		Ok(())
+	}
+
+	#[test]
+	fn test_merge_conflict_workdir_diff() {
+		use crate::sync::{
+			status::{StatusItemType, StatusType},
+			tests::debug_cmd_print,
+		};
+
+		let (_td, repo) = repo_init().unwrap();
+		let root = repo.path().parent().unwrap();
+		let repo_path: &RepoPath =
+			&root.as_os_str().to_str().unwrap().into();
+
+		File::create(root.join("file.txt"))
+			.unwrap()
+			.write_all(b"base\n")
+			.unwrap();
+		debug_cmd_print(repo_path, "git add file.txt");
+		debug_cmd_print(repo_path, "git commit -m base");
+
+		debug_cmd_print(repo_path, "git checkout -b feature");
+		File::create(root.join("file.txt"))
+			.unwrap()
+			.write_all(b"feature\n")
+			.unwrap();
+		debug_cmd_print(repo_path, "git commit -am feature");
+
+		debug_cmd_print(repo_path, "git checkout -");
+		File::create(root.join("file.txt"))
+			.unwrap()
+			.write_all(b"master\n")
+			.unwrap();
+		debug_cmd_print(repo_path, "git commit -am master");
+
+		debug_cmd_print(repo_path, "git merge feature");
+
+		let status =
+			get_status(repo_path, StatusType::WorkingDir, None)
+				.unwrap();
+		assert!(status.iter().any(|s| {
+			s.path == "file.txt"
+				&& s.status == StatusItemType::Conflicted
+		}));
+
+		let diff =
+			get_diff(repo_path, "file.txt", false, None).unwrap();
+		let content = diff
+			.hunks
+			.iter()
+			.flat_map(|hunk| hunk.lines.iter())
+			.map(|line| line.content.as_ref())
+			.collect::<Vec<_>>()
+			.join("\n");
+
+		assert!(
+			content.contains("<<<<<<<"),
+			"conflict markers missing from workdir diff: {content}"
+		);
 	}
 }
