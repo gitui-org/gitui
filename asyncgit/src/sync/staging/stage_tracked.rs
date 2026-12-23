@@ -42,7 +42,8 @@ pub fn stage_lines(
 			get_file_diff_patch(&repo, file_path, is_stage, false)?;
 		let hunks = patch_get_hunklines(&patch)?;
 
-		let old_lines = indexed_content.lines().collect::<Vec<_>>();
+		let old_lines =
+			indexed_content.split_inclusive('\n').collect::<Vec<_>>();
 
 		apply_selection(lines, &hunks, &old_lines, is_stage, false)?
 	};
@@ -138,8 +139,12 @@ c = 4";
 
 		let diff = get_diff(path, "test.txt", true, None).unwrap();
 
-		assert_eq!(diff.lines, 5);
-		assert_eq!(&*diff.hunks[0].lines[0].content, "@@ -1,2 +1 @@");
+		// both old lines are removed and nothing is added
+		assert_eq!(diff.lines, 4);
+		assert_eq!(
+			&*diff.hunks[0].lines[0].content,
+			"@@ -1,2 +0,0 @@"
+		);
 	}
 
 	#[test]
@@ -187,5 +192,111 @@ c = 4";
 		let diff = get_diff(path, "test.txt", true, None).unwrap();
 
 		assert_eq!(diff.lines, 4);
+	}
+
+	fn indexed_after_stage_lines(
+		head: &str,
+		workdir: &str,
+		is_stage: bool,
+		lines: &[(Option<u32>, Option<u32>)],
+	) -> String {
+		let (path, repo) = repo_init().unwrap();
+		let path: &RepoPath = &path.path().to_str().unwrap().into();
+
+		write_commit_file(&repo, "test.txt", head, "c1");
+		repo_write_file(&repo, "test.txt", workdir).unwrap();
+
+		if is_stage {
+			stage_add_file(path, Path::new("test.txt")).unwrap();
+		}
+
+		let lines = lines
+			.iter()
+			.map(|&(old_lineno, new_lineno)| DiffLinePosition {
+				old_lineno,
+				new_lineno,
+			})
+			.collect::<Vec<_>>();
+
+		stage_lines(path, "test.txt", is_stage, &lines).unwrap();
+
+		let mut index = repo.index().unwrap();
+		index.read(true).unwrap();
+		let entry = index.get_path(Path::new("test.txt"), 0).unwrap();
+		let blob = repo.find_blob(entry.id).unwrap();
+
+		String::from_utf8(blob.content().into()).unwrap()
+	}
+
+	#[test]
+	fn test_stage_keeps_eof_marker_out_of_content() {
+		let indexed = indexed_after_stage_lines(
+			"a\nb",
+			"A\nb",
+			false,
+			&[(Some(1), None), (None, Some(1))],
+		);
+
+		assert_eq!(indexed, "A\nb");
+	}
+
+	#[test]
+	fn test_stage_lines_after_eof_marker() {
+		let indexed = indexed_after_stage_lines(
+			"a\nb",
+			"a\nb\nc\n",
+			false,
+			&[(Some(2), None), (None, Some(2)), (None, Some(3))],
+		);
+
+		assert_eq!(indexed, "a\nb\nc\n");
+	}
+
+	#[test]
+	fn test_stage_only_line_appended_after_missing_newline() {
+		let indexed = indexed_after_stage_lines(
+			"a\nb",
+			"a\nb\nc",
+			false,
+			&[(None, Some(3))],
+		);
+
+		assert_eq!(indexed, "a\nb\nc");
+	}
+
+	#[test]
+	fn test_stage_keeps_missing_newline_at_eof() {
+		let indexed = indexed_after_stage_lines(
+			"a\nb\nc\nd",
+			"A\nb\nc\nd",
+			false,
+			&[(Some(1), None), (None, Some(1))],
+		);
+
+		assert_eq!(indexed, "A\nb\nc\nd");
+	}
+
+	#[test]
+	fn test_unstage_lines_after_eof_marker() {
+		let indexed = indexed_after_stage_lines(
+			"a\nb",
+			"a\nb\nc\n",
+			true,
+			&[(None, Some(3))],
+		);
+
+		assert_eq!(indexed, "a\nb\n");
+	}
+
+	#[test]
+	fn test_unstage_restores_missing_newline_at_eof() {
+		let indexed = indexed_after_stage_lines(
+			"a\nb",
+			"a\nb\n",
+			true,
+			&[(Some(2), None), (None, Some(2))],
+		);
+
+		assert_eq!(indexed, "a\nb");
 	}
 }
