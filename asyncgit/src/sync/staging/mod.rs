@@ -199,15 +199,20 @@ pub fn apply_selection(
 						new_content.add_old_line(old_lines);
 					}
 				} else {
+					if !is_staged {
+						// a line that stays is taken from the file, as
+						// the diff can have another line ending for it
+						if hunk_line.origin_value() != added {
+							new_content.add_old_line(old_lines);
+						}
+						continue;
+					}
+
 					if hunk_line.origin_value() != added {
 						new_content.add_from_hunk(hunk_line)?;
 					}
 
-					if (is_staged
-						&& hunk_line.origin_value() != deleted)
-						|| (!is_staged
-							&& hunk_line.origin_value() != added)
-					{
+					if hunk_line.origin_value() != deleted {
 						new_content.skip_old_line();
 					}
 				}
