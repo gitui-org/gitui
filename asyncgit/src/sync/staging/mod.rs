@@ -13,21 +13,24 @@ use std::{collections::HashSet, fs::File, io::Read};
 
 const NEWLINE: char = '\n';
 
+/// Rebuilds a file from diff lines and old lines.
+///
+/// Every line keeps its own terminator, so a missing newline at the end
+/// of the file survives the rebuild.
 #[derive(Default)]
 struct NewFromOldContent {
 	lines: Vec<String>,
 	old_index: usize,
+	hunk_lines_need_cr: bool,
 }
 
 impl NewFromOldContent {
 	fn add_from_hunk(&mut self, line: &DiffLine) -> Result<()> {
-		let line = String::from_utf8(line.content().into())?;
+		let mut line = String::from_utf8(line.content().into())?;
 
-		let line = if line.ends_with(NEWLINE) {
-			line[0..line.len() - 1].to_string()
-		} else {
-			line
-		};
+		if self.hunk_lines_need_cr && ends_with_bare_lf(&line) {
+			line.insert(line.len() - 1, '\r');
+		}
 
 		self.lines.push(line);
 
@@ -61,15 +64,46 @@ impl NewFromOldContent {
 		for line in old_lines.iter().skip(self.old_index) {
 			self.lines.push((*line).to_string());
 		}
-		let lines = self.lines.join("\n");
-		if lines.ends_with(NEWLINE) {
-			lines
+
+		// A line without a terminator was the last one on its side of
+		// the diff. Picking single lines can put more content after it,
+		// so it has to be terminated then.
+		let eol = if old_lines.iter().any(|l| l.ends_with("\r\n")) {
+			"\r\n"
 		} else {
-			let mut lines = lines;
-			lines.push(NEWLINE);
-			lines
+			"\n"
+		};
+
+		let mut content = String::new();
+		for line in self.lines {
+			if !content.is_empty() && !content.ends_with(NEWLINE) {
+				content.push_str(eol);
+			}
+			content.push_str(&line);
 		}
+		content
 	}
+}
+
+fn ends_with_bare_lf(line: &str) -> bool {
+	line.ends_with(NEWLINE) && !line.ends_with("\r\n")
+}
+
+/// With `core.autocrlf` the diff has `\n` where the file in the working
+/// dir has `\r\n`. `new_lines` has to be that file.
+fn diff_dropped_cr(hunks: &[HunkLines], new_lines: &[&str]) -> bool {
+	hunks.iter().flat_map(|hunk| &hunk.lines).any(|line| {
+		let in_file = line
+			.new_lineno()
+			.and_then(|n| usize::try_from(n).ok())
+			.and_then(|n| new_lines.get(n.checked_sub(1)?));
+
+		in_file.is_some_and(|in_file| {
+			in_file.ends_with("\r\n")
+				&& line.content().ends_with(b"\n")
+				&& !line.content().ends_with(b"\r\n")
+		})
+	})
 }
 
 // this is the heart of the per line discard,stage,unstage. heavily inspired by the great work in
@@ -81,7 +115,13 @@ pub fn apply_selection(
 	is_staged: bool,
 	reverse: bool,
 ) -> Result<String> {
-	let mut new_content = NewFromOldContent::default();
+	let mut new_content = NewFromOldContent {
+		// only when discarding are `old_lines` the working dir file,
+		// which is the new side of the diff
+		hunk_lines_need_cr: reverse
+			&& diff_dropped_cr(hunks, old_lines),
+		..NewFromOldContent::default()
+	};
 	let lines = lines.iter().collect::<HashSet<_>>();
 
 	let added = if reverse {
@@ -132,12 +172,15 @@ pub fn apply_selection(
 						.trim()
 				);
 
-				if hunk_line.origin_value()
-					== DiffLineType::DeleteEOFNL
-					|| hunk_line.origin_value()
-						== DiffLineType::AddEOFNL
-				{
-					break;
+				// "\ No newline at end of file" markers are not file
+				// content, and more lines can follow them in a hunk.
+				if matches!(
+					hunk_line.origin_value(),
+					DiffLineType::ContextEOFNL
+						| DiffLineType::DeleteEOFNL
+						| DiffLineType::AddEOFNL
+				) {
+					continue;
 				}
 
 				if (is_staged && !selected_line)
@@ -156,15 +199,20 @@ pub fn apply_selection(
 						new_content.add_old_line(old_lines);
 					}
 				} else {
+					if !is_staged {
+						// a line that stays is taken from the file, as
+						// the diff can have another line ending for it
+						if hunk_line.origin_value() != added {
+							new_content.add_old_line(old_lines);
+						}
+						continue;
+					}
+
 					if hunk_line.origin_value() != added {
 						new_content.add_from_hunk(hunk_line)?;
 					}
 
-					if (is_staged
-						&& hunk_line.origin_value() != deleted)
-						|| (!is_staged
-							&& hunk_line.origin_value() != added)
-					{
+					if hunk_line.origin_value() != deleted {
 						new_content.skip_old_line();
 					}
 				}

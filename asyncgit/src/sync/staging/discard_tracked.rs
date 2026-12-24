@@ -32,7 +32,8 @@ pub fn discard_lines(
 		let hunks = patch_get_hunklines(&patch)?;
 
 		let working_content = load_file(&repo, file_path)?;
-		let old_lines = working_content.lines().collect::<Vec<_>>();
+		let old_lines =
+			working_content.split_inclusive('\n').collect::<Vec<_>>();
 
 		apply_selection(lines, &hunks, &old_lines, false, true)?
 	};
@@ -342,5 +343,73 @@ end
 		let result_file = load_file(&repo, "test.txt").unwrap();
 
 		assert_eq!(result_file.as_str(), FILE_3);
+	}
+
+	#[test]
+	fn test_discard_keeps_crlf_with_autocrlf() {
+		let (path, repo) = repo_init().unwrap();
+		let path: &RepoPath = &path.path().to_str().unwrap().into();
+
+		repo.config()
+			.unwrap()
+			.set_str("core.autocrlf", "true")
+			.unwrap();
+
+		write_commit_file(&repo, "test.txt", "a\nb\nc\nd\ne\n", "c1");
+		repo_write_file(
+			&repo,
+			"test.txt",
+			"a\r\nB\r\nc\r\nd\r\ne\r\n",
+		)
+		.unwrap();
+
+		discard_lines(
+			path,
+			"test.txt",
+			&[
+				DiffLinePosition {
+					old_lineno: Some(2),
+					new_lineno: None,
+				},
+				DiffLinePosition {
+					old_lineno: None,
+					new_lineno: Some(2),
+				},
+			],
+		)
+		.unwrap();
+
+		let result_file = load_file(&repo, "test.txt").unwrap();
+
+		assert_eq!(result_file.as_str(), "a\r\nb\r\nc\r\nd\r\ne\r\n");
+	}
+
+	#[test]
+	fn test_discard_keeps_mixed_line_endings_with_autocrlf() {
+		let (path, repo) = repo_init().unwrap();
+		let path: &RepoPath = &path.path().to_str().unwrap().into();
+
+		repo.config()
+			.unwrap()
+			.set_str("core.autocrlf", "true")
+			.unwrap();
+
+		write_commit_file(&repo, "test.txt", "a\nc\nd\n", "c1");
+		repo_write_file(&repo, "test.txt", "a\nX\r\nc\nY\r\nd\r\n")
+			.unwrap();
+
+		discard_lines(
+			path,
+			"test.txt",
+			&[DiffLinePosition {
+				old_lineno: None,
+				new_lineno: Some(2),
+			}],
+		)
+		.unwrap();
+
+		let result_file = load_file(&repo, "test.txt").unwrap();
+
+		assert_eq!(result_file.as_str(), "a\nc\nY\r\nd\r\n");
 	}
 }
