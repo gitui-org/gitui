@@ -38,6 +38,49 @@ pub fn reset_workdir(repo_path: &RepoPath, path: &str) -> Result<()> {
 	Ok(())
 }
 
+/// number of untracked files that resetting `path` deletes from disk
+///
+/// This asks the repository rather than reading the list the status panel is
+/// showing: `status.showUntrackedFiles` can hide untracked files from the
+/// panel while `reset_workdir` still deletes them, and a collapsed untracked
+/// directory shows as a single entry.
+pub fn count_untracked(
+	repo_path: &RepoPath,
+	path: &str,
+) -> Result<usize> {
+	use git2::{Status, StatusOptions};
+
+	let repo = repo(repo_path)?;
+
+	let mut opts = StatusOptions::new();
+	opts.include_untracked(true)
+		.recurse_untracked_dirs(true)
+		.include_ignored(false)
+		// same pathspec the checkout uses, so the count covers the same set
+		// without walking the whole work tree
+		.pathspec(path);
+
+	let statuses = repo.statuses(Some(&mut opts))?;
+	let nested = format!("{path}/");
+
+	let mut count = 0;
+	for entry in statuses.iter() {
+		if entry.status().contains(Status::WT_NEW) {
+			// a path that is not valid UTF-8 is skipped here: the count can
+			// then be too low, never too high
+			if let Ok(entry_path) = entry.path() {
+				if entry_path == path
+					|| entry_path.starts_with(&nested)
+				{
+					count += 1;
+				}
+			}
+		}
+	}
+
+	Ok(count)
+}
+
 ///
 pub fn reset_repo(
 	repo_path: &RepoPath,
@@ -57,7 +100,7 @@ pub fn reset_repo(
 
 #[cfg(test)]
 mod tests {
-	use super::{reset_stage, reset_workdir};
+	use super::{count_untracked, reset_stage, reset_workdir};
 	use crate::error::Result;
 	use crate::sync::{
 		commit,
@@ -215,6 +258,41 @@ mod tests {
 		assert_eq!(get_statuses(repo_path), (1, 1));
 
 		Ok(())
+	}
+
+	#[test]
+	fn test_count_untracked_ignores_status_config() {
+		let (_td, repo) = repo_init().unwrap();
+		let root = repo.path().parent().unwrap();
+		let repo_path: &RepoPath =
+			&root.as_os_str().to_str().unwrap().into();
+
+		fs::create_dir(root.join("foo")).unwrap();
+		File::create(root.join("foo/tracked.txt"))
+			.unwrap()
+			.write_all(b"a")
+			.unwrap();
+		stage_add_file(repo_path, Path::new("foo/tracked.txt"))
+			.unwrap();
+		commit(repo_path, "commit").unwrap();
+
+		File::create(root.join("foo/tracked.txt"))
+			.unwrap()
+			.write_all(b"a\nb")
+			.unwrap();
+		File::create(root.join("foo/untracked.txt"))
+			.unwrap()
+			.write_all(b"u")
+			.unwrap();
+
+		// the panel is configured to hide untracked files, but a reset of
+		// the folder still deletes them
+		repo.config()
+			.unwrap()
+			.set_str("status.showUntrackedFiles", "no")
+			.unwrap();
+
+		assert_eq!(count_untracked(repo_path, "foo").unwrap(), 1);
 	}
 
 	#[test]

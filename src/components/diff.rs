@@ -619,6 +619,7 @@ impl DiffComponent {
 		self.queue.push(InternalEvent::ConfirmAction(Action::Reset(
 			ResetItem {
 				path: self.current.path.clone(),
+				untracked: 1,
 			},
 		)));
 	}

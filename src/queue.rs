@@ -38,6 +38,8 @@ bitflags! {
 pub struct ResetItem {
 	/// path to the item (folder/file)
 	pub path: String,
+	/// number of untracked files a reset of this item deletes from disk
+	pub untracked: usize,
 }
 
 ///
