@@ -87,7 +87,9 @@ pub use remotes::{
 };
 pub(crate) use repository::{gix_repo, repo};
 pub use repository::{RepoPath, RepoPathRef};
-pub use reset::{reset_repo, reset_stage, reset_workdir};
+pub use reset::{
+	count_untracked, reset_repo, reset_stage, reset_workdir,
+};
 pub use reword::reword;
 pub use staging::{discard_lines, stage_lines};
 pub use stash::{
