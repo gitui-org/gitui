@@ -177,6 +177,13 @@ pub fn get_status(
 
 	let repo: gix::Repository = gix_repo(repo_path)?;
 
+	// A bare repository has no work tree to compare against the index, even
+	// when it is reached through a `.git` gitfile. Match `is_workdir_clean`
+	// and report no status unless a workdir was provided explicitly.
+	if repo.is_bare() && repo_path.workdir().is_none() {
+		return Ok(Vec::new());
+	}
+
 	let show_untracked = if let Some(config) = show_untracked {
 		config
 	} else {
@@ -366,6 +373,66 @@ mod tests {
 				path: "foo".into(),
 				status: StatusItemType::New
 			}]
+		);
+	}
+
+	#[test]
+	fn test_crosslinked_bare_repo_has_no_workdir_status() {
+		let td = TempDir::new().unwrap();
+		let repo0 = td.path().join("repo0");
+		let repo1 = td.path().join("repo1");
+		std::fs::create_dir(&repo0).unwrap();
+		std::fs::create_dir(&repo1).unwrap();
+
+		let git = |args: &[&str], cwd: &Path| {
+			let status = std::process::Command::new("git")
+				.args(args)
+				.current_dir(cwd)
+				.status()
+				.unwrap();
+			assert!(status.success(), "git {args:?} failed");
+		};
+
+		git(&["init", "-q", "--bare"], &repo0);
+		git(
+			&[
+				"init",
+				"-q",
+				&format!(
+					"--separate-git-dir={}",
+					repo1.to_str().unwrap()
+				),
+			],
+			&repo0,
+		);
+		git(&["init", "-q", "--bare"], &repo1);
+		git(
+			&[
+				"init",
+				"-q",
+				&format!(
+					"--separate-git-dir={}",
+					repo0.to_str().unwrap()
+				),
+			],
+			&repo1,
+		);
+
+		let repo_path: RepoPath = repo0.to_str().unwrap().into();
+
+		let status =
+			get_status(&repo_path, StatusType::WorkingDir, None)
+				.unwrap();
+		assert!(
+			status.is_empty(),
+			"bare repository should not report workdir status, got: {status:?}"
+		);
+
+		let status =
+			get_status(&repo_path, StatusType::Both, None).unwrap();
+		assert!(
+			status.is_empty(),
+			"bare repository should not report combined status, got: {status:?}"
 		);
 	}
 }
