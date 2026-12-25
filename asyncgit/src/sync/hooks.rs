@@ -24,6 +24,54 @@ pub enum HookResult {
 	NotOk(String),
 }
 
+/// Strip ANSI escape sequences and control characters so hook output can be
+/// rendered in the terminal UI without corrupting the screen.
+fn sanitize_hook_output(output: &str) -> String {
+	let mut sanitized = String::with_capacity(output.len());
+	let mut chars = output.chars();
+	while let Some(c) = chars.next() {
+		match c {
+			'\x1b' => match chars.next() {
+				Some('[') => {
+					// CSI sequence: parameters followed by a final byte.
+					for c in chars.by_ref() {
+						if ('\x40'..='\x7e').contains(&c) {
+							break;
+						}
+					}
+				}
+				Some(']') => {
+					// OSC sequence: terminated by BEL or ST (ESC \).
+					while let Some(c) = chars.next() {
+						if c == '\x07' {
+							break;
+						}
+						if c == '\x1b' && chars.next() == Some('\\') {
+							break;
+						}
+					}
+				}
+				Some(first) => {
+					// Other escape sequences end at a final byte.
+					if !('\x30'..='\x7e').contains(&first) {
+						for c in chars.by_ref() {
+							if ('\x30'..='\x7e').contains(&c) {
+								break;
+							}
+						}
+					}
+				}
+				None => {}
+			},
+			'\r' => {}
+			'\n' | '\t' => sanitized.push(c),
+			c if !c.is_control() => sanitized.push(c),
+			_ => {}
+		}
+	}
+	sanitized
+}
+
 impl From<git2_hooks::HookResult> for HookResult {
 	fn from(v: git2_hooks::HookResult) -> Self {
 		match v {
@@ -32,15 +80,17 @@ impl From<git2_hooks::HookResult> for HookResult {
 				if response.is_successful() {
 					Self::Ok
 				} else {
-					Self::NotOk(if response.stderr.is_empty() {
-						response.stdout
-					} else if response.stdout.is_empty() {
-						response.stderr
+					let stdout =
+						sanitize_hook_output(&response.stdout);
+					let stderr =
+						sanitize_hook_output(&response.stderr);
+
+					Self::NotOk(if stderr.is_empty() {
+						stdout
+					} else if stdout.is_empty() {
+						stderr
 					} else {
-						format!(
-							"{}\n{}",
-							response.stdout, response.stderr
-						)
+						format!("{stdout}\n{stderr}")
 					})
 				}
 			}
@@ -499,5 +549,21 @@ exit 1
 		assert!(!response.is_successful());
 		assert_eq!(response.stdout, expected_stdin);
 		assert!(expected_stdin.contains("refs/heads/master"));
+	}
+
+	#[test]
+	fn test_hook_output_strips_terminal_control_sequences() {
+		let response = git2_hooks::HookRunResponse {
+			hook: Path::new("pre-commit").to_path_buf(),
+			stdout: "\x1b[31merror\x1b[0m\r\nline2\x08\tok\x1b]0;title\x07\n"
+				.to_string(),
+			stderr: String::new(),
+			code: 1,
+		};
+
+		assert_eq!(
+			HookResult::from(git2_hooks::HookResult::Run(response)),
+			HookResult::NotOk(String::from("error\nline2\tok\n"))
+		);
 	}
 }
