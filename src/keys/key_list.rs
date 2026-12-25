@@ -17,7 +17,20 @@ impl GituiKeyEvent {
 }
 
 pub fn key_match(ev: &KeyEvent, binding: GituiKeyEvent) -> bool {
-	ev.code == binding.code && ev.modifiers == binding.modifiers
+	if ev.code != binding.code {
+		return false;
+	}
+
+	if ev.modifiers == binding.modifiers {
+		return true;
+	}
+
+	// Some keyboard layouts require Shift to type digits on the
+	// number row. Accept those for unmodified digit bindings without
+	// relaxing Shift handling for other keys.
+	binding.modifiers == KeyModifiers::NONE
+		&& ev.modifiers == KeyModifiers::SHIFT
+		&& matches!(binding.code, KeyCode::Char(c) if c.is_ascii_digit())
 }
 
 impl PartialEq for GituiKeyEvent {
@@ -295,5 +308,47 @@ mod tests {
 				KeyModifiers::NONE
 			)
 		);
+	}
+
+	#[test]
+	fn test_key_match_shifted_number_row() {
+		let binding = GituiKeyEvent::new(
+			KeyCode::Char('1'),
+			KeyModifiers::NONE,
+		);
+
+		// Some layouts require Shift to type digits on the number row.
+		let ev =
+			KeyEvent::new(KeyCode::Char('1'), KeyModifiers::SHIFT);
+		assert!(key_match(&ev, binding));
+
+		// Other modifiers still have to match exactly.
+		let ev = KeyEvent::new(
+			KeyCode::Char('1'),
+			KeyModifiers::SHIFT | KeyModifiers::CONTROL,
+		);
+		assert!(!key_match(&ev, binding));
+
+		// Shift remains significant for explicit Shift bindings and
+		// for different characters.
+		let shift_binding = GituiKeyEvent::new(
+			KeyCode::Char('D'),
+			KeyModifiers::SHIFT,
+		);
+		let ev =
+			KeyEvent::new(KeyCode::Char('D'), KeyModifiers::NONE);
+		assert!(!key_match(&ev, shift_binding));
+
+		let ev =
+			KeyEvent::new(KeyCode::Char('!'), KeyModifiers::SHIFT);
+		assert!(!key_match(&ev, binding));
+
+		let letter_binding = GituiKeyEvent::new(
+			KeyCode::Char('a'),
+			KeyModifiers::NONE,
+		);
+		let ev =
+			KeyEvent::new(KeyCode::Char('a'), KeyModifiers::SHIFT);
+		assert!(!key_match(&ev, letter_binding));
 	}
 }
