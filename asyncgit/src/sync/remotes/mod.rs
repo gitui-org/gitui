@@ -88,12 +88,8 @@ pub fn get_remotes(repo_path: &RepoPath) -> Result<Vec<String>> {
 
 	let repo = repo(repo_path)?;
 	let remotes = repo.remotes()?;
-	let remotes: Vec<String> = remotes
-		.iter()
-		.flatten()
-		.flatten()
-		.map(String::from)
-		.collect();
+	let remotes: Vec<String> =
+		remotes.iter().flatten().map(String::from).collect();
 
 	Ok(remotes)
 }
@@ -244,9 +240,9 @@ pub(crate) fn get_default_remote_in_repo(
 	let remotes = repo.remotes()?;
 
 	// if `origin` exists return that
-	let found_origin = remotes.iter().any(|r| {
-		r.ok().flatten().is_some_and(|r| r == DEFAULT_REMOTE_NAME)
-	});
+	let found_origin = remotes
+		.iter()
+		.any(|r| r.is_ok_and(|r| r == DEFAULT_REMOTE_NAME));
 	if found_origin {
 		return Ok(DEFAULT_REMOTE_NAME.into());
 	}
@@ -255,7 +251,6 @@ pub(crate) fn get_default_remote_in_repo(
 	if remotes.len() == 1 {
 		let first_remote = remotes
 			.iter()
-			.flatten()
 			.flatten()
 			.next()
 			.map(String::from)
@@ -310,7 +305,6 @@ pub fn fetch_all(
 	let remotes = repo
 		.remotes()?
 		.iter()
-		.flatten()
 		.flatten()
 		.map(String::from)
 		.collect::<Vec<_>>();

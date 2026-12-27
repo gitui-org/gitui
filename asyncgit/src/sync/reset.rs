@@ -32,7 +32,7 @@ pub fn reset_workdir(repo_path: &RepoPath, path: &str) -> Result<()> {
 		.update_index(true) // windows: needs this to be true WTF?!
 		.remove_untracked(true)
 		.force()
-		.path(path);
+		.path(path)?;
 
 	repo.checkout_index(None, Some(&mut checkout_opts))?;
 	Ok(())

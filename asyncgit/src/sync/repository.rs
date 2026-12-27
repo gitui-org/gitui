@@ -55,7 +55,7 @@ impl From<&str> for RepoPath {
 }
 
 pub fn repo(repo_path: &RepoPath) -> Result<Repository> {
-	let repo = Repository::open_ext(
+	let mut repo = Repository::open_ext(
 		repo_path.gitpath(),
 		RepositoryOpenFlags::FROM_ENV,
 		Vec::<&Path>::new(),

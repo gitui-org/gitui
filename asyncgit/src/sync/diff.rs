@@ -165,7 +165,7 @@ pub(crate) fn get_diff_raw<'a>(
 		opt.ignore_whitespace(options.ignore_whitespace);
 		opt.interhunk_lines(options.interhunk_lines);
 	}
-	opt.pathspec(p);
+	opt.pathspec(p)?;
 	opt.reverse(reverse);
 
 	let diff = if stage {
