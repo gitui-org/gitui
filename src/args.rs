@@ -9,7 +9,7 @@ use simplelog::{Config, LevelFilter, WriteLogger};
 use std::{
 	env,
 	fs::{self, File},
-	path::PathBuf,
+	path::{Path, PathBuf},
 };
 
 const BUG_REPORT_FLAG_ID: &str = "bugreport";
@@ -81,8 +81,8 @@ pub fn process_cmdline() -> Result<CliArgs> {
 	})?;
 	let theme = confpath.join(arg_theme);
 
-	let notify_watcher: bool =
-		*arg_matches.get_one(WATCHER_FLAG_ID).unwrap_or(&false);
+	let notify_watcher =
+		use_watcher(&arg_matches, &confpath.join("config.ron"))?;
 
 	let key_bindings_path = arg_matches
 		.get_one::<String>(KEY_BINDINGS_FLAG_ID)
@@ -100,6 +100,35 @@ pub fn process_cmdline() -> Result<CliArgs> {
 		key_bindings_path,
 		key_symbols_path,
 	})
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct StartupConfig {
+	watcher: bool,
+}
+
+fn use_watcher(args: &clap::ArgMatches, path: &Path) -> Result<bool> {
+	if args.get_flag(WATCHER_FLAG_ID) {
+		return Ok(true);
+	}
+
+	let contents = match fs::read(path) {
+		Ok(contents) => contents,
+		Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+			return Ok(false)
+		}
+		Err(e) => {
+			return Err(e).with_context(|| {
+				format!("failed to read {}", path.display())
+			})
+		}
+	};
+	let config: StartupConfig = ron::de::from_bytes(&contents)
+		.with_context(|| {
+			format!("failed to parse {}", path.display())
+		})?;
+	Ok(config.watcher)
 }
 
 fn app() -> ClapApp {
@@ -241,4 +270,27 @@ pub fn get_app_config_path() -> Result<PathBuf> {
 #[test]
 fn verify_app() {
 	app().debug_assert();
+}
+
+#[test]
+fn watcher_defaults_to_polling_unless_requested() -> Result<()> {
+	let dir = tempfile::tempdir()?;
+	let path = dir.path().join("config.ron");
+	let defaults = app().try_get_matches_from(["gitui"])?;
+	let explicit =
+		app().try_get_matches_from(["gitui", "--watcher"])?;
+	assert!(!use_watcher(&defaults, &path)?);
+	assert!(use_watcher(&explicit, &path)?);
+	for (config, expected) in [
+		("()", false),
+		("(watcher: false)", false),
+		("(watcher: true)", true),
+	] {
+		fs::write(&path, config)?;
+		assert_eq!(use_watcher(&defaults, &path)?, expected);
+		assert!(use_watcher(&explicit, &path)?);
+	}
+	fs::write(&path, "(watcher: 42)")?;
+	assert!(use_watcher(&defaults, &path).is_err());
+	Ok(())
 }
