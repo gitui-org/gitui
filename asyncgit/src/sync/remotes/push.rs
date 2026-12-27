@@ -496,7 +496,7 @@ mod tests {
 			.branches(None)
 			.unwrap()
 			.map(std::result::Result::unwrap)
-			.map(|(i, _)| i.name().unwrap().unwrap().to_string())
+			.map(|(i, _)| i.name().unwrap().to_string())
 			.any(|i| &i == "test_branch"));
 
 		// Delete the remote branch
@@ -516,7 +516,7 @@ mod tests {
 			.branches(None)
 			.unwrap()
 			.map(std::result::Result::unwrap)
-			.map(|(i, _)| i.name().unwrap().unwrap().to_string())
+			.map(|(i, _)| i.name().unwrap().to_string())
 			.any(|i| &i == "test_branch"));
 	}
 }

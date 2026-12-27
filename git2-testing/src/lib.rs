@@ -92,6 +92,5 @@ fn sandbox_config_files() {
 		set_search_path(ConfigLevel::System, path).unwrap();
 		set_search_path(ConfigLevel::Global, path).unwrap();
 		set_search_path(ConfigLevel::XDG, path).unwrap();
-		set_search_path(ConfigLevel::ProgramData, path).unwrap();
 	});
 }

@@ -47,7 +47,6 @@ mod test {
 				.unwrap()
 				.0
 				.name()
-				.unwrap()
 				.unwrap(),
 			"branch1"
 		);
@@ -63,7 +62,6 @@ mod test {
 				.unwrap()
 				.0
 				.name()
-				.unwrap()
 				.unwrap(),
 			"AnotherName"
 		);

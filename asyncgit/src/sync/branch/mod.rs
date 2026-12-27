@@ -857,7 +857,6 @@ mod test_delete_branch {
 				.unwrap()
 				.0
 				.name()
-				.unwrap()
 				.unwrap(),
 			"branch2"
 		);
@@ -872,7 +871,6 @@ mod test_delete_branch {
 				.unwrap()
 				.0
 				.name()
-				.unwrap()
 				.unwrap(),
 			"master"
 		);
