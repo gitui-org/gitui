@@ -21,6 +21,6 @@ If you want to use `vi`-style keys or customize your key bindings in any other f
 
 ## 3. <a name="watcher"></a> Watching for changes <small><sup>[Top ▲](#table-of-contents)</sup></small>
 
-By default, `gitui` polls for changes in the working directory every 5 seconds. If you supply `--watcher` as an argument, it uses a `notify`-based approach instead. This is usually faster and was for some time the default update strategy. It turned out, however, that `notify`-based updates can cause issues on some platforms, so tick-based updates seemed like a safer default.
+By default, `gitui` polls for changes in the working directory every 5 seconds. To use file system notifications instead, pass `--watcher` or put `(watcher: true)` in `config.ron` next to `theme.ron` to enable watching across repositories. This is usually faster and was for some time the default update strategy. It turned out, however, that `notify`-based updates can cause issues on some platforms, so tick-based updates seemed like a safer default.
 
 See #1444 for details.
