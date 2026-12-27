@@ -41,9 +41,13 @@ pub fn add_to_ignore(
 
 	writeln!(
 		file,
-		"{}{}",
+		"{}{}{path_to_ignore}",
 		if optional_newline { "\n" } else { "" },
-		path_to_ignore
+		if path_to_ignore.starts_with('!') {
+			"\\"
+		} else {
+			""
+		}
 	)?;
 
 	Ok(())
@@ -137,6 +141,28 @@ mod tests {
 			read_lines(root.join(ignore_file_path)).unwrap();
 		assert_eq!(&lines.nth(1).unwrap().unwrap(), "foo.txt");
 
+		Ok(())
+	}
+
+	#[test]
+	fn test_ignore_exclamation_marks() -> Result<()> {
+		let (_td, repo) = repo_init()?;
+		let root = work_dir(&repo)?;
+		let repo_path = root.to_path_buf().into();
+		std::fs::create_dir(root.join("!dir"))?;
+		repo_write_file(&repo, "!dir/item", "")?;
+		repo_write_file(&repo, "!file", "")?;
+
+		for path in ["!file", "!dir", "ordinary", "a!b"] {
+			add_to_ignore(&repo_path, path)?;
+		}
+
+		assert!(repo.status_should_ignore(Path::new("!file"))?);
+		assert!(repo.status_should_ignore(Path::new("!dir/item"))?);
+		assert_eq!(
+			std::fs::read_to_string(root.join(GITIGNORE))?,
+			"\\!file\n\\!dir\nordinary\na!b\n"
+		);
 		Ok(())
 	}
 
