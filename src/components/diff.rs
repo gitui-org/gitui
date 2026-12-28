@@ -616,11 +616,23 @@ impl DiffComponent {
 	}
 
 	fn reset_untracked(&self) {
+		let path = self.current.path.clone();
+
+		// a reset that cannot count what it deletes must not offer the
+		// confirmation: the dialog would say nothing about the deletion
+		// and the checkout would delete anyway
+		let Ok(untracked) =
+			sync::count_untracked(&self.repo.borrow(), &path)
+		else {
+			self.queue.push(InternalEvent::ShowErrorMsg(format!(
+				"reset error:\ncould not check for untracked files\nfile:\n{path:?}"
+			)));
+
+			return;
+		};
+
 		self.queue.push(InternalEvent::ConfirmAction(Action::Reset(
-			ResetItem {
-				path: self.current.path.clone(),
-				untracked: 1,
-			},
+			ResetItem { path, untracked },
 		)));
 	}
 
@@ -1033,6 +1045,61 @@ mod tests {
 				)
 			);
 		}
+	}
+
+	#[test]
+	fn reset_untracked_counts_the_files_the_reset_deletes() {
+		use asyncgit::sync::RepoPath;
+		use git2_testing::repo_init;
+
+		let (temp_dir, _repo) = repo_init();
+		let root = temp_dir.path();
+
+		std::fs::create_dir_all(root.join("dir")).unwrap();
+		std::fs::write(root.join("dir/a.txt"), "a").unwrap();
+		std::fs::write(root.join("dir/b.txt"), "b").unwrap();
+
+		let env = Environment::test_env();
+		*env.repo.borrow_mut() = RepoPath::Path(root.to_path_buf());
+
+		let mut diff = DiffComponent::new(&env, false);
+		diff.current.path = String::from("dir");
+		diff.reset_untracked();
+
+		match env.queue.pop() {
+			Some(InternalEvent::ConfirmAction(Action::Reset(
+				item,
+			))) => {
+				// the dialog promises to delete this many: it has to be
+				// counted, not assumed
+				assert_eq!(item.untracked, 2);
+				assert_eq!(item.path, "dir");
+			}
+			_ => panic!("expected a reset confirmation"),
+		}
+	}
+
+	#[test]
+	fn reset_untracked_refuses_when_it_cannot_count() {
+		use asyncgit::sync::RepoPath;
+
+		let env = Environment::test_env();
+		*env.repo.borrow_mut() = RepoPath::Path(
+			std::path::PathBuf::from("/nonexistent-repo"),
+		);
+
+		let mut diff = DiffComponent::new(&env, false);
+		diff.current.path = String::from("dir");
+		diff.reset_untracked();
+
+		assert!(matches!(
+			env.queue.pop(),
+			Some(InternalEvent::ShowErrorMsg(_))
+		));
+		assert!(
+			env.queue.pop().is_none(),
+			"a reset that cannot count must not offer a confirmation"
+		);
 	}
 
 	#[test]
