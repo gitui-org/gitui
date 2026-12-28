@@ -44,6 +44,10 @@ pub fn reset_workdir(repo_path: &RepoPath, path: &str) -> Result<()> {
 /// showing: `status.showUntrackedFiles` can hide untracked files from the
 /// panel while `reset_workdir` still deletes them, and a collapsed untracked
 /// directory shows as a single entry.
+///
+/// `path` must not carry a trailing separator. `dir/` compares as neither
+/// equal to nor a prefix of the entries below it, so it counts 0 and the
+/// caller drops the warning while the reset still deletes the files.
 pub fn count_untracked(
 	repo_path: &RepoPath,
 	path: &str,
