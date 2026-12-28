@@ -148,10 +148,25 @@ impl ChangesComponent {
 
 	fn dispatch_reset_workdir(&self) -> bool {
 		if let Some(tree_item) = self.selection() {
+			let path = tree_item.info.full_path;
+
+			// a reset that cannot count what it deletes must not offer the
+			// confirmation: the dialog would say nothing about the deletion
+			// and the checkout would delete anyway
+			let Ok(untracked) =
+				sync::count_untracked(&self.repo.borrow(), &path)
+			else {
+				self.queue.push(InternalEvent::ShowErrorMsg(
+					format!(
+						"reset error:\ncould not check for untracked files\nfile:\n{path:?}"
+					),
+				));
+
+				return false;
+			};
+
 			self.queue.push(InternalEvent::ConfirmAction(
-				Action::Reset(ResetItem {
-					path: tree_item.info.full_path,
-				}),
+				Action::Reset(ResetItem { path, untracked }),
 			));
 
 			return true;

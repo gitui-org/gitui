@@ -199,8 +199,15 @@ pub fn confirm_msg_abortrebase() -> String {
 	"This will revert all uncommitted changes. Are you sure?"
 		.to_string()
 }
-pub fn confirm_msg_reset() -> String {
-	"confirm file reset?".to_string()
+pub fn confirm_msg_reset(path: &str, untracked: usize) -> String {
+	if untracked == 0 {
+		format!("confirm file reset of {path}?")
+	} else {
+		format!(
+			"confirm file reset of {path}? This also deletes {untracked} untracked {} from disk",
+			if untracked == 1 { "file" } else { "files" }
+		)
+	}
 }
 pub fn confirm_msg_reset_lines(lines: usize) -> String {
 	format!(
@@ -1945,6 +1952,24 @@ pub mod commands {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn test_confirm_msg_reset_names_the_path() {
+		assert_eq!(
+			confirm_msg_reset("foo/bar.txt", 0),
+			"confirm file reset of foo/bar.txt?"
+		);
+	}
+
+	#[test]
+	fn test_confirm_msg_reset_warns_about_untracked_files() {
+		let one = confirm_msg_reset("foo", 1);
+		assert!(one.contains("foo"));
+		assert!(one.contains("deletes 1 untracked file from disk"));
+
+		let many = confirm_msg_reset("foo", 3);
+		assert!(many.contains("deletes 3 untracked files from disk"));
+	}
 
 	#[test]
 	fn test_spaces_are_replaced_by_dashes_in_branch_name() {
