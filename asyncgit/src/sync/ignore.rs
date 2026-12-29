@@ -41,16 +41,36 @@ pub fn add_to_ignore(
 
 	writeln!(
 		file,
-		"{}{}{path_to_ignore}",
+		"{}{}",
 		if optional_newline { "\n" } else { "" },
-		if path_to_ignore.starts_with('!') {
-			"\\"
-		} else {
-			""
-		}
+		escape_pattern(path_to_ignore)
 	)?;
 
 	Ok(())
+}
+
+/// escapes `path` so that git matches it literally when it is used as
+/// a pattern in an ignore file
+fn escape_pattern(path: &str) -> String {
+	let mut pattern = String::with_capacity(path.len() + 1);
+
+	for (i, c) in path.char_indices() {
+		let needs_escape = match c {
+			'\\' | '[' | '*' | '?' => true,
+			// only special at the start of a pattern
+			'!' | '#' => i == 0,
+			// git strips trailing spaces unless the last is escaped
+			' ' => i + 1 == path.len(),
+			_ => false,
+		};
+
+		if needs_escape {
+			pattern.push('\\');
+		}
+		pattern.push(c);
+	}
+
+	pattern
 }
 
 fn file_ends_with_newline(file: &Path) -> Result<bool> {
@@ -67,6 +87,8 @@ fn file_ends_with_newline(file: &Path) -> Result<bool> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[cfg(unix)]
+	use crate::sync::status::{get_status, StatusType};
 	use crate::sync::{tests::repo_init, utils::repo_write_file};
 	use io::BufRead;
 	use pretty_assertions::assert_eq;
@@ -163,6 +185,75 @@ mod tests {
 			std::fs::read_to_string(root.join(GITIGNORE))?,
 			"\\!file\n\\!dir\nordinary\na!b\n"
 		);
+		Ok(())
+	}
+
+	#[test]
+	fn test_escape_pattern() {
+		for (path, pattern) in [
+			("ordinary", "ordinary"),
+			("dir/file.txt", "dir/file.txt"),
+			("back\\slash", "back\\\\slash"),
+			("#file", "\\#file"),
+			("a#b", "a#b"),
+			("dir/#file", "dir/#file"),
+			("!file", "\\!file"),
+			("a!b", "a!b"),
+			("sp ", "sp\\ "),
+			("sp  ", "sp \\ "),
+			(" a b", " a b"),
+			("back\\ ", "back\\\\\\ "),
+			("[ab]c", "\\[ab]c"),
+			("a*b", "a\\*b"),
+			("a?b", "a\\?b"),
+			("dir/[a]*?", "dir/\\[a]\\*\\?"),
+		] {
+			assert_eq!(escape_pattern(path), pattern);
+		}
+	}
+
+	// Windows does not allow most of these file names
+	#[cfg(unix)]
+	#[test]
+	fn test_ignore_special_characters() -> Result<()> {
+		let (_td, repo) = repo_init()?;
+		let root = work_dir(&repo)?;
+		let repo_path = root.to_path_buf().into();
+
+		// without escaping, the entry misses the first name or also
+		// ignores the second one
+		for (path, other) in [
+			("back\\slash", "backslash"),
+			("#file", "file"),
+			("sp ", "sp"),
+			("two  ", "two"),
+			("[ab]c", "ac"),
+			("a*b", "axxb"),
+			("a?b", "axb"),
+		] {
+			repo_write_file(&repo, path, "")?;
+			repo_write_file(&repo, other, "")?;
+
+			add_to_ignore(&repo_path, path)?;
+
+			let untracked: Vec<_> =
+				get_status(&repo_path, StatusType::WorkingDir, None)?
+					.into_iter()
+					.map(|item| item.path)
+					.collect();
+
+			assert!(
+				!untracked.contains(&path.to_string()),
+				"{path:?}"
+			);
+			assert!(
+				untracked.contains(&other.to_string()),
+				"{other:?}"
+			);
+			assert!(repo.status_should_ignore(Path::new(path))?);
+			assert!(!repo.status_should_ignore(Path::new(other))?);
+		}
+
 		Ok(())
 	}
 
