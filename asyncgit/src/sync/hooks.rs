@@ -32,7 +32,7 @@ impl From<git2_hooks::HookResult> for HookResult {
 				if response.is_successful() {
 					Self::Ok
 				} else {
-					Self::NotOk(if response.stderr.is_empty() {
+					Self::NotOk(strip_escape_sequences(&if response.stderr.is_empty() {
 						response.stdout
 					} else if response.stdout.is_empty() {
 						response.stderr
@@ -41,11 +41,68 @@ impl From<git2_hooks::HookResult> for HookResult {
 							"{}\n{}",
 							response.stdout, response.stderr
 						)
-					})
+					}))
 				}
 			}
 		}
 	}
+}
+
+/// Remove terminal escape sequences from hook output before it is shown in
+/// the UI, so a hook cannot recolour the popup or smuggle string sequences
+/// (OSC/DCS/APC) past it. Plain text, newlines, and tabs are kept.
+fn strip_escape_sequences(input: &str) -> String {
+	let mut out = String::with_capacity(input.len());
+	let mut chars = input.chars().peekable();
+
+	while let Some(c) = chars.next() {
+		if c != '\u{1b}' {
+			if c == '\n' || c == '\t' || !c.is_control() {
+				out.push(c);
+			}
+			continue;
+		}
+
+		match chars.next() {
+			// CSI: ESC [ params/intermediates, then a final byte 0x40..=0x7e.
+			Some('[') => {
+				for c in chars.by_ref() {
+					if ('\u{40}'..='\u{7e}').contains(&c) {
+						break;
+					}
+				}
+			}
+			// String sequences (OSC, DCS, SOS, PM, APC): consume until BEL
+			// or ST (ESC \\).
+			Some(']' | 'P' | 'X' | '^' | '_') => {
+				while let Some(c) = chars.next() {
+					if c == '\u{7}' {
+						break;
+					}
+					if c == '\u{1b}' && chars.peek() == Some(&'\\') {
+						chars.next();
+						break;
+					}
+				}
+			}
+			// Character-set / intermediate sequences: ESC, intermediates
+			// 0x20..=0x2f, then a final byte.
+			Some(c) if ('\u{20}'..='\u{2f}').contains(&c) => {
+				while let Some(&next) = chars.peek() {
+					if ('\u{20}'..='\u{2f}').contains(&next) {
+						chars.next();
+					} else {
+						break;
+					}
+				}
+				chars.next();
+			}
+			// Any other ESC sequence is ESC plus a single final byte.
+			Some(_) | None => {}
+		}
+	}
+
+	out
 }
 
 /// Retrieve advertised refs from the remote for the upcoming push.
@@ -499,5 +556,24 @@ exit 1
 		assert!(!response.is_successful());
 		assert_eq!(response.stdout, expected_stdin);
 		assert!(expected_stdin.contains("refs/heads/master"));
+	}
+
+	#[test]
+	fn strip_escape_sequences_removes_csi_and_dcs() {
+		assert_eq!(
+			strip_escape_sequences(
+				"\u{1b}[31mred text\u{1b}[0m after\n\u{1b}Pq#0;2;0;0;0#1~~@@vv@@~~\u{1b}\\after-dcs\n"
+			),
+			"red text after\nafter-dcs\n"
+		);
+	}
+
+	#[test]
+	fn strip_escape_sequences_removes_osc_and_keeps_plain_text() {
+		assert_eq!(
+			strip_escape_sequences("plain\ttext\n\u{1b}]8;;https://example.com\u{7}link\u{1b}]8;;\u{7}"),
+			"plain\ttext\nlink"
+		);
+		assert_eq!(strip_escape_sequences("no escapes"), "no escapes");
 	}
 }
