@@ -155,6 +155,12 @@ impl DiffComponent {
 	const fn can_edit_file(&self) -> bool {
 		!self.is_immutable && !self.current.path.is_empty()
 	}
+	/// A conflicted diff shows conflict markers and has no stageable hunks, so
+	/// hunk and line actions stay off just like on an immutable diff.
+	fn can_stage_hunks(&self) -> bool {
+		!self.is_immutable
+			&& !self.diff.as_ref().is_some_and(|diff| diff.conflicted)
+	}
 	///
 	pub fn clear(&mut self, pending: bool) {
 		self.current = Current::default();
@@ -779,6 +785,9 @@ impl Component for DiffComponent {
 				self.can_edit_file(),
 				self.focused() && self.can_edit_file(),
 			));
+		}
+
+		if self.can_stage_hunks() {
 			out.push(CommandInfo::new(
 				strings::commands::diff_hunk_remove(&self.key_config),
 				self.selected_hunk.is_some(),
@@ -897,7 +906,7 @@ impl Component for DiffComponent {
 				} else if key_match(
 					e,
 					self.key_config.keys.stage_unstage_item,
-				) && !self.is_immutable
+				) && self.can_stage_hunks()
 				{
 					try_or_popup!(
 						self,
@@ -909,7 +918,7 @@ impl Component for DiffComponent {
 				} else if key_match(
 					e,
 					self.key_config.keys.status_reset_item,
-				) && !self.is_immutable
+				) && self.can_stage_hunks()
 					&& !self.is_stage()
 				{
 					if let Some(diff) = &self.diff {
@@ -923,14 +932,14 @@ impl Component for DiffComponent {
 				} else if key_match(
 					e,
 					self.key_config.keys.diff_stage_lines,
-				) && !self.is_immutable
+				) && self.can_stage_hunks()
 				{
 					self.stage_lines();
 					Ok(EventState::Consumed)
 				} else if key_match(
 					e,
 					self.key_config.keys.diff_reset_lines,
-				) && !self.is_immutable
+				) && self.can_stage_hunks()
 					&& !self.is_stage()
 				{
 					if let Some(diff) = &self.diff {

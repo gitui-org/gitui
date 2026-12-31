@@ -121,6 +121,8 @@ pub struct FileDiff {
 	pub lines: usize,
 	///
 	pub untracked: bool,
+	/// the diff shows merge-conflict markers, so hunk actions do not apply
+	pub conflicted: bool,
 	/// old and new file size in bytes
 	pub sizes: (u64, u64),
 	/// size delta in bytes
@@ -351,8 +353,14 @@ fn raw_diff_to_file_diff(
 							},
 						)?;
 
-						if delta.status() == Delta::Untracked {
-							res.borrow_mut().untracked = true;
+						match delta.status() {
+							Delta::Untracked => {
+								res.borrow_mut().untracked = true;
+							}
+							Delta::Conflicted => {
+								res.borrow_mut().conflicted = true;
+							}
+							_ => {}
 						}
 
 						true
@@ -726,6 +734,14 @@ mod tests {
 		assert!(
 			content.contains("<<<<<<<"),
 			"conflict markers missing from workdir diff: {content}"
+		);
+		assert!(
+			diff.conflicted,
+			"conflicted diff must be marked so hunk actions stay off"
+		);
+		assert!(
+			!diff.untracked,
+			"a conflicted file is not untracked"
 		);
 	}
 }
