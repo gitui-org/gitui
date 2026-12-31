@@ -1044,6 +1044,51 @@ mod tests {
 	}
 
 	#[test]
+	fn conflicted_diff_disables_hunk_actions() {
+		let env = Environment::test_env();
+		let mut diff = DiffComponent::new(&env, false);
+
+		diff.focus(true);
+		diff.update(
+			String::from("f.txt"),
+			false,
+			FileDiff {
+				conflicted: true,
+				..FileDiff::default()
+			},
+		);
+
+		assert!(!diff.can_stage_hunks());
+
+		let stage_key = Event::Key(KeyEvent::new(
+			KeyCode::Enter,
+			KeyModifiers::empty(),
+		));
+		assert!(matches!(
+			diff.event(&stage_key).unwrap(),
+			EventState::NotConsumed
+		));
+
+		let reset_key = Event::Key(KeyEvent::new(
+			KeyCode::Char('D'),
+			KeyModifiers::SHIFT,
+		));
+		assert!(matches!(
+			diff.event(&reset_key).unwrap(),
+			EventState::NotConsumed
+		));
+		assert!(env.queue.pop().is_none());
+
+		let mut regular = DiffComponent::new(&env, false);
+		regular.update(
+			String::from("f.txt"),
+			false,
+			FileDiff::default(),
+		);
+		assert!(regular.can_stage_hunks());
+	}
+
+	#[test]
 	fn diff_component_opens_editor_for_current_file() {
 		let env = Environment::test_env();
 		let mut diff = DiffComponent::new(&env, false);
