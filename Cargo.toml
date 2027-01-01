@@ -35,7 +35,7 @@ bytesize = { version = "2.3", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.5", features = ["cargo", "env"] }
 crossbeam-channel = "0.5"
-crossterm = { version = "0.29", features = ["serde"] }
+crossterm = { version = "0.29", features = ["serde", "use-dev-tty"] }
 dirs = "6.0"
 easy-cast = "0.5"
 filetreelist = { path = "./filetreelist", version = ">=0.6" }
