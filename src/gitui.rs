@@ -242,6 +242,7 @@ mod tests {
 			select_file: None,
 			repo_path: path,
 			notify_watcher: false,
+			use_tty: false,
 			key_bindings_path: None,
 			key_symbols_path: None,
 		};

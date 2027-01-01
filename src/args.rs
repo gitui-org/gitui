@@ -20,6 +20,7 @@ const WORKDIR_FLAG_ID: &str = "workdir";
 const FILE_FLAG_ID: &str = "file";
 const GIT_DIR_FLAG_ID: &str = "directory";
 const WATCHER_FLAG_ID: &str = "watcher";
+const TTY_FLAG_ID: &str = "tty";
 const KEY_BINDINGS_FLAG_ID: &str = "key_bindings";
 const KEY_SYMBOLS_FLAG_ID: &str = "key_symbols";
 const DEFAULT_THEME: &str = "theme.ron";
@@ -31,6 +32,7 @@ pub struct CliArgs {
 	pub select_file: Option<PathBuf>,
 	pub repo_path: RepoPath,
 	pub notify_watcher: bool,
+	pub use_tty: bool,
 	pub key_bindings_path: Option<PathBuf>,
 	pub key_symbols_path: Option<PathBuf>,
 }
@@ -83,6 +85,7 @@ pub fn process_cmdline() -> Result<CliArgs> {
 
 	let notify_watcher: bool =
 		*arg_matches.get_one(WATCHER_FLAG_ID).unwrap_or(&false);
+	let use_tty = arg_matches.get_flag(TTY_FLAG_ID);
 
 	let key_bindings_path = arg_matches
 		.get_one::<String>(KEY_BINDINGS_FLAG_ID)
@@ -97,6 +100,7 @@ pub fn process_cmdline() -> Result<CliArgs> {
 		select_file,
 		repo_path,
 		notify_watcher,
+		use_tty,
 		key_bindings_path,
 		key_symbols_path,
 	})
@@ -159,6 +163,12 @@ fn app() -> ClapApp {
 			Arg::new(WATCHER_FLAG_ID)
 				.help("Use notify-based file system watcher instead of tick-based update. This is more performant, but can cause issues on some platforms. See https://github.com/gitui-org/gitui/blob/master/FAQ.md#watcher for details.")
 				.long("watcher")
+				.action(clap::ArgAction::SetTrue),
+		)
+		.arg(
+			Arg::new(TTY_FLAG_ID)
+				.help("Render the TUI on /dev/tty instead of stdout (Unix only). Used automatically when stdout is not a terminal (e.g. Helix :insert-output).")
+				.long("tty")
 				.action(clap::ArgAction::SetTrue),
 		)
 		.arg(

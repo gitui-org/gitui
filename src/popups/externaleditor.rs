@@ -15,7 +15,6 @@ use asyncgit::sync::{
 use crossterm::{
 	event::Event,
 	terminal::{EnterAlternateScreen, LeaveAlternateScreen},
-	ExecutableCommand,
 };
 use ratatui::{
 	layout::Rect,
@@ -25,7 +24,7 @@ use ratatui::{
 };
 use scopeguard::defer;
 use std::ffi::OsStr;
-use std::{env, io, path::Path, process::Command};
+use std::{env, path::Path, process::Command};
 
 ///
 pub struct ExternalEditorPopup {
@@ -61,9 +60,13 @@ impl ExternalEditorPopup {
 			bail!("file not found: {path:?}");
 		}
 
-		io::stdout().execute(LeaveAlternateScreen)?;
+		crate::terminal_io::execute(LeaveAlternateScreen)?;
 		defer! {
-			io::stdout().execute(EnterAlternateScreen).expect("reset terminal");
+			if let Err(e) =
+				crate::terminal_io::execute(EnterAlternateScreen)
+			{
+				log::error!("reset terminal failed:\n{e}");
+			}
 		}
 
 		let environment_options = ["GIT_EDITOR", "VISUAL", "EDITOR"];
@@ -109,11 +112,15 @@ impl ExternalEditorPopup {
 
 		args.push(path.as_os_str());
 
-		Command::new(command.clone())
-			.current_dir(work_dir)
-			.args(args)
-			.status()
-			.map_err(|e| anyhow!("\"{command}\": {e}"))?;
+		let mut editor = Command::new(command.clone());
+		editor.current_dir(work_dir).args(args);
+		#[cfg(unix)]
+		if let Some((stdin, stdout, stderr)) =
+			crate::terminal_io::tty_stdio()?
+		{
+			editor.stdin(stdin).stdout(stdout).stderr(stderr);
+		}
+		editor.status().map_err(|e| anyhow!("\"{command}\": {e}"))?;
 
 		Ok(())
 	}
